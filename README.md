@@ -3,7 +3,7 @@
 Project site for the MOSAIC line of skill-centric manipulation planners.
 
 - `index.html`: hub (paradigm + all papers)
-- `mosaic/`, `lazy-mosaic/`: one page per paper
+- `mosaic/`, `lazy-mosaic/`, `fast-mosaic/`: one page per paper
 - `assets/css/site.css`, `assets/js/site.js`: shared style and behavior
 - `assets/media/<paper>/`: web-encoded videos (H.264, < 10 MB) and images
 

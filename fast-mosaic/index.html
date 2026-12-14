@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fast-MOSAIC: Parallel Skill-Centric Manipulation Planning via Non-Sequential Search</title>
+  <meta name="description" content="Fast-MOSAIC distributes skill evaluations asynchronously across many workers, exploiting the low span of non-sequential search: 93.3% of cluttered layouts solved with a 6.7 s median planning time, and online replanning on a physical robot.">
+  <meta property="og:title" content="Fast-MOSAIC: Parallel Skill-Centric Manipulation Planning via Non-Sequential Search">
+  <meta property="og:image" content="https://skill-mosaic.github.io/assets/media/fast/span.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/favicon.gif">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <script defer src="../assets/js/site.js"></script>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="brand-mark"><i class="c"></i><i class="s"></i></span>MOSAIC</a>
+    <div class="nav-links">
+      <a href="#abstract">Abstract</a>
+      <a href="#span" class="hide-sm">Key idea</a>
+      <a href="#experiments" class="hide-sm">Experiments</a>
+      <a href="#bibtex">BibTeX</a>
+      <a href="../#papers">All papers</a>
+    </div>
+  </div>
+</nav>
+
+<header class="paper-hero">
+  <div class="wrap">
+    <span class="tag review">Under review</span>
+    <h1>Fast-MOSAIC</h1>
+    <p class="subtitle">Parallel Skill-Centric Manipulation Planning via Non-Sequential Search</p>
+    <div class="authors">
+      <a href="https://imishani.github.io/">Itamar Mishani</a>*,
+      Mukund Krishnakumar*,
+      Oren Salzman,
+      <a href="https://www.cs.cmu.edu/~maxim/">Maxim Likhachev</a>
+    </div>
+    <div class="affil">Robotics Institute, Carnegie Mellon University · Technion – Israel Institute of Technology</div>
+    <div class="affil">* Equal contribution</div>
+    <div class="btn-row">
+      <a class="btn primary" href="https://arxiv.org/pdf/2612.17692">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Paper</a>
+      <a class="btn" href="https://arxiv.org/abs/2612.17692">arXiv</a>
+      <a class="btn" href="#bibtex">BibTeX</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <figure>
+    <div class="media lead-video">
+      <video data-loop autoplay muted loop playsinline preload="metadata" poster="../assets/media/fast/goal_start_4.jpg"
+             aria-label="Fast-MOSAIC planning with 47 parallel workers, then executing the seven-skill plan in simulation.">
+        <source src="../assets/media/fast/goal_start_4.mp4" type="video/mp4">
+      </video>
+    </div>
+    <figcaption style="text-align:center">Planning with 47 parallel workers (0.5× speed): skills predicted by the world model (blue), being simulated (white), certified (green) and failed (red). The plan of seven skills is then executed (2× speed).</figcaption>
+  </figure>
+
+  <div class="statbar" style="margin-top:48px">
+    <div><b>6.8×</b><span>lower median planning time than serial Lazy-MOSAIC with 16 workers (45.6 s → 6.7 s)</span></div>
+    <div><b>93.3%</b><span>of 60 cluttered layouts solved within 120 s, up from 70.0%</span></div>
+    <div><b>14 / 14</b><span>real-robot trials reached the goal, with a median initial planning time of 2.83 s</span></div>
+  </div>
+</div>
+
+<section class="section" id="abstract">
+  <div class="wrap narrow prose">
+    <h2>Abstract</h2>
+    <p>
+      Composing diverse skills enables robots to solve long-horizon manipulation tasks. Yet planning such compositions is
+      computationally expensive, as it requires searching a vast space of parameterized skill sequences while evaluating candidate
+      skills with a high-fidelity world model, such as a physics simulator. This leads to prohibitively long planning times, which
+      limits the use of skill planners in online deployment.
+    </p>
+    <p>
+      We introduce Fast-MOSAIC, a parallel skill-centric planner that distributes these evaluations asynchronously across many workers.
+      The key insight is that in non-sequential planning, as in <a href="../mosaic/">MOSAIC</a> and its variant
+      <a href="../lazy-mosaic/">Lazy-MOSAIC</a>, different parts of a plan can be evaluated without waiting for one another.
+      In sequential planning, each skill starts from a state that earlier skills produce, so a plan of <i>L</i> skills needs <i>L</i>
+      evaluations in sequence, however many workers are available. In non-sequential planning, generators can produce behaviors from
+      sampled states and connectors link them, so the number of evaluations in sequence need not grow with <i>L</i>, and added workers
+      can shorten planning time even on long horizons. Exploiting this structure, Fast-MOSAIC decouples plan construction from skill
+      evaluation to sample skills, evaluate them, and validate candidate plans in parallel.
+    </p>
+    <p>
+      On simulated cluttered manipulation tasks, Fast-MOSAIC achieves significant speedups over baselines while solving more tasks,
+      often reducing planning time from dozens or hundreds of seconds to a few seconds. On a physical robot, this enables online
+      full-horizon planning and replanning during execution in response to perception updates.
+    </p>
+  </div>
+</section>
+
+<section class="section" id="span">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Why non-sequential search parallelizes</h2>
+      <p>
+        We call the number of evaluations that must run in sequence to produce a plan its <em>span</em>. In sequential search, each skill
+        starts from a state that earlier skills reached, so span equals plan length and added workers add breadth but not depth.
+        In a mosaic graph, generators start from sampled states and connectors link them afterwards, so span need not grow with plan length,
+        and grows only logarithmically in graph size in expectation.
+      </p>
+    </div>
+    <figure style="max-width:820px;margin:0 auto">
+      <div class="figure-card">
+        <img src="../assets/media/fast/span.jpg" width="1409" height="1125" loading="lazy"
+             alt="One five-skill plan under sequential search, where skills are evaluated in five rounds, and under non-sequential search, where generators are evaluated in round one and connectors in round two.">
+      </div>
+      <figcaption>One plan of five skills under two searches: the robot pushes a cup aside on the shelf, picks a can from the table, and places it at the goal (green). Numbers give the earliest round in which a skill can be evaluated. (a) Sequential search applies each skill from the end state of the previous one. (b) In a mosaic graph, generators that start from sampled states are evaluated together, and connectors then link them. (c) With enough workers, five rounds become two.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="method">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Method</h2>
+      <p>
+        Fast-MOSAIC decouples the search over skills from the computation of their outcomes. Evaluations are dispatched and merged in any
+        order once their inputs exist, and every skill in a returned plan is certified in the physics simulator from a realized state.
+      </p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <h3>Planner process</h3>
+        <p>A single process manages the search graph, merges finished jobs as they arrive, and selects candidate plans whose uncertified parts do not overlap, so they can be validated concurrently.</p>
+      </div>
+      <div class="step">
+        <h3>Worker pool</h3>
+        <p>Workers asynchronously sample generator and connector skills and evaluate them in the simulator, each holding its own copy of the skills and the simulator.</p>
+      </div>
+      <div class="step">
+        <h3>Shared world model</h3>
+        <p>One batched GPU server per GPU runs the learned skill-effect model of Lazy-MOSAIC for all workers, so GPU memory does not limit the number of workers.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="experiments">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Experiments</h2>
+      <p>
+        60 simulated layouts in which a 7-DoF Kinova Gen3 arm brings a target object to a table or shelf goal among 3–12 movable objects.
+        Every layout requires enabling interactions, such as clearing the goal, the start or the path, regrasping, or repositioning the target before grasping.
+        The library has eight primitive skills (pick, move, place, push and pull) and no composite skill, so the planner must discover the enabling sequences itself.
+      </p>
+    </div>
+    <div class="grid-4">
+      <figure class="clip"><div class="media"><img src="../assets/media/fast/layout_four.jpg" width="960" height="540" loading="lazy" alt="Simulated layout with 4 movable objects"></div><p>4 objects</p></figure>
+      <figure class="clip"><div class="media"><img src="../assets/media/fast/layout_six.jpg" width="960" height="540" loading="lazy" alt="Simulated layout with 6 movable objects"></div><p>6 objects</p></figure>
+      <figure class="clip"><div class="media"><img src="../assets/media/fast/layout_nine.jpg" width="960" height="540" loading="lazy" alt="Simulated layout with 9 movable objects"></div><p>9 objects</p></figure>
+      <figure class="clip"><div class="media"><img src="../assets/media/fast/layout_twelve.jpg" width="960" height="540" loading="lazy" alt="Simulated layout with 12 movable objects"></div><p>12 objects</p></figure>
+    </div>
+
+    <div class="section-head" style="margin-top:72px">
+      <h2 style="font-size:28px">Scaling with workers</h2>
+      <p>
+        With 16 workers, Fast-MOSAIC solves 93.3% of layouts with a 6.7 s median planning time, compared with 70.0% and 45.6 s for serial Lazy-MOSAIC.
+        Returned plans have up to 33 skills, yet their span stays at a median of 3. Sequential skill search gains far less from added workers, and
+        Fast-MOSAIC outperforms every baseline at 16 and 47 workers. On the hardest 12-object layouts, 47 workers raise the solve rate from 50% to 81% and
+        lower the median planning time from 110.3 s to 19.4 s.
+      </p>
+    </div>
+    <figure>
+      <div class="figure-card">
+        <img src="../assets/media/fast/results.jpg" width="2143" height="433" loading="lazy"
+             alt="Four plots: share of layouts solved over planning time, mean planning time and share solved versus number of workers, and plan span versus plan length.">
+      </div>
+      <figcaption>(a) Share of layouts with a plan vs. planning time at 47 workers. (b) Mean planning time vs. workers (timeouts count as 120 s). (c) Share of layouts solved vs. workers. (d) Plan span vs. length for Fast-MOSAIC at 47 workers; dotted: sequential search, where span equals length.</figcaption>
+    </figure>
+
+    <div class="grid-2" style="margin-top:48px;align-items:center">
+      <div class="prose">
+        <h3 style="font-size:24px;margin-bottom:12px">Language-model agents</h3>
+        <p style="font-size:16.5px">
+          Two tool-calling agents (Claude Opus 5.5) invoke the same simulator-backed skills on the same worker pool and may issue up to one skill call per worker in each batch.
+          At 47 workers they solve 85.0% of layouts, none within 10 s, and take over 6× longer in the median than Fast-MOSAIC.
+          Adding workers leaves their planning time nearly flat, since most skill calls start from states produced by earlier batches.
+        </p>
+      </div>
+      <figure>
+        <div class="figure-card">
+          <img src="../assets/media/fast/agent.jpg" width="1600" height="730" loading="lazy"
+               alt="Two plots comparing Fast-MOSAIC with two language-model agents: share solved over planning time, and mean planning time versus workers.">
+        </div>
+        <figcaption>(a) Share of layouts solved vs. planning time at 47 workers. (b) Mean planning time vs. workers.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="gallery">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Planning in simulation</h2>
+      <p>
+        Each clip shows the parallel search (0.5× speed), followed by execution of the returned plan (2× speed).
+        Skills predicted by the world model are blue, skills being simulated white, certified skills green and failed skills red.
+        All runs use 47 workers unless noted.
+      </p>
+    </div>
+    <div class="grid-3">
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_1.jpg"><source src="../assets/media/fast/goal_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the goal</h3>
+        <p>6 skills · plan found in 5.0 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/start_1.jpg"><source src="../assets/media/fast/start_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start</h3>
+        <p>5 skills · plan found in 2.8 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/start_2.jpg"><source src="../assets/media/fast/start_2.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start</h3>
+        <p>5 skills · plan found in 3.3 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/between_1.jpg"><source src="../assets/media/fast/between_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the path</h3>
+        <p>7 skills · plan found in 16.3 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/between_2.jpg"><source src="../assets/media/fast/between_2.mp4" type="video/mp4"></video></div>
+        <h3>Clear the path</h3>
+        <p>7 skills · plan found in 8.9 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_start_1.jpg"><source src="../assets/media/fast/goal_start_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the goal</h3>
+        <p>8 skills · plan found in 11.5 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_start_2.jpg"><source src="../assets/media/fast/goal_start_2.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the goal</h3>
+        <p>8 skills · plan found in 9.6 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_start_3.jpg"><source src="../assets/media/fast/goal_start_3.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the goal</h3>
+        <p>6 skills · plan found in 4.5 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_regrasp_1.jpg"><source src="../assets/media/fast/goal_regrasp_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the goal and regrasp</h3>
+        <p>7 skills · plan found in 6.3 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_regrasp_2.jpg"><source src="../assets/media/fast/goal_regrasp_2.mp4" type="video/mp4"></video></div>
+        <h3>Clear the goal and regrasp</h3>
+        <p>6 skills · plan found in 7.6 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_move_1.jpg"><source src="../assets/media/fast/goal_move_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the goal and reposition the target</h3>
+        <p>7 skills · plan found in 11.5 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/random_1.jpg"><source src="../assets/media/fast/random_1.mp4" type="video/mp4"></video></div>
+        <h3>Random layout</h3>
+        <p>7 skills · plan found in 7.5 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/start_between_2.jpg"><source src="../assets/media/fast/start_between_2.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the path</h3>
+        <p>11 skills · plan found in 10.4 s · 16 workers</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/start_between_1.jpg"><source src="../assets/media/fast/start_between_1.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the path</h3>
+        <p>19 skills · plan found in 18.4 s</p>
+      </figure>
+      <figure class="clip">
+        <div class="media"><video data-loop autoplay muted loop playsinline preload="none" poster="../assets/media/fast/goal_start_4.jpg"><source src="../assets/media/fast/goal_start_4.mp4" type="video/mp4"></video></div>
+        <h3>Clear the start and the goal</h3>
+        <p>7 skills · plan found in 9.4 s</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="robot">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Real robot</h2>
+      <p>
+        On a physical Kinova Gen3 arm with 16 workers, perception streams tracked object poses into the simulator, and the planner replans the full horizon
+        whenever execution drifts from the plan. All 14 trials with 4–7 objects reached the goal. Initial planning took a median of 2.83 s, and the nine
+        full-horizon replans took a median of 1.63 s of planner time, a median of 8.1% of combined planning and execution time.
+      </p>
+    </div>
+    <figure>
+      <div class="media lead-video">
+        <video data-loop autoplay muted loop playsinline preload="metadata" poster="../assets/media/fast/real_montage.jpg"
+               aria-label="Real-robot runs of a Kinova arm moving a bin, a can and a cracker box on a shelf.">
+          <source src="../assets/media/fast/real_montage.mp4" type="video/mp4">
+        </video>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="bibtex">
+  <div class="wrap narrow">
+    <div class="section-head"><h2>BibTeX</h2></div>
+    <div class="bibtex">
+      <button class="copy" type="button">Copy</button>
+<pre>@article{mishani2026fastmosaic,
+  title   = {{Fast-MOSAIC}: Parallel Skill-Centric Manipulation Planning
+             via Non-Sequential Search},
+  author  = {Mishani, Itamar and Krishnakumar, Mukund and
+             Salzman, Oren and Likhachev, Maxim},
+  journal = {arXiv preprint arXiv:2612.17692},
+  year    = {2026}
+}</pre>
+    </div>
+    <a class="next" href="../lazy-mosaic/" style="margin-top:48px">
+      <span><small>Builds on</small><b>← Lazy-MOSAIC</b></span>
+      <span class="tag review">Under review</span>
+    </a>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <div><a href="../">← All MOSAIC papers</a></div>
+    <div>Search-Based Planning Lab · Robotics Institute, Carnegie Mellon University</div>
+  </div>
+</footer>
+
+</body>
+</html>

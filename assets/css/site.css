@@ -219,6 +219,8 @@ figcaption { font-size: 14.5px; color: var(--muted); margin-top: 12px; line-heig
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+@media (max-width: 860px) { .grid-4 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 860px) { .grid-3 { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .grid-2 { grid-template-columns: 1fr; } }
 .clip video, .clip img { width: 100%; }
